@@ -65,6 +65,12 @@ gives `Igpu usage: ⣤⣶⣷ 11%`. Their length is `gpu_spark_length` /
 `gpu_braille_length` in `config.toml`. The history is recorded only while such a
 form is configured for that GPU; without one nothing is sampled.
 
+The shipped lists keep the plain value rows. To trace a GPU, write the form in
+place of its token in the section's `items`, e.g. in `[tooltip.gpu]` replace
+`"gpu_nvidia_usage"` with `"gpu_nvidia_usage:braille_value"`; the row keeps its
+position. In `machines.toml` `items_add` appends to the end instead, so use
+`items` to keep the order.
+
 | Token | Where | What it shows | Example row |
 | --- | --- | --- | --- |
 | `gpu_nvidia_usage` | panel · tooltip | NVIDIA GPU utilization, %. | `Gpu usage:  35%` |
