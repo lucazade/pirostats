@@ -65,6 +65,9 @@ _g_server        = lambda f, r: bool(f._cfg.server_check.file)
 # HISTORIED: metrics with a history buffer (cpu/mem usage) → the whole visual
 # menu EXCEPT `pair`, which only makes sense for multi-instance metrics (disks, fans).
 _HISTORIED  = frozenset(Form) - {Form.PAIR}
+# TRACED: a history but no bar-combos — the three GPU usage metrics (the combos
+# label their halves with a `<prefix>_usage` ident, which only cpu/mem have).
+_TRACED     = frozenset({Form.VALUE, Form.SPARK, Form.BRAILLE, Form.SPARK_VALUE, Form.BRAILLE_VALUE})
 _VALUE      = frozenset({Form.VALUE})               # number only
 _VALUE_PAIR = frozenset({Form.VALUE, Form.PAIR})    # number, or paired (multi-instance)
 _PAIR       = frozenset({Form.PAIR})                # paired only
@@ -111,14 +114,14 @@ METRICS: dict[str, Metric] = dict([
 
     # ── gpu ──
     _m("gpu_nvidia_temp",      needs={"gpu_nvidia"}, gate=_g_nvidia),
-    _m("gpu_nvidia_usage",     needs={"gpu_nvidia"}, gate=_g_nvidia),
+    _m("gpu_nvidia_usage",     needs={"gpu_nvidia"}, gate=_g_nvidia, forms=_TRACED),
     _m("gpu_nvidia_mem_usage", needs={"gpu_nvidia"}, gate=_g_nvidia),
     _m("gpu_nvidia_dec_usage", needs={"gpu_nvidia"}, gate=_g_nvidia),
     _m("gpu_nvidia_fan_speed", needs={"gpu_nvidia"}, gate=_g_nvidia),
     _m("gpu_intel_freq",       needs={"gpu_intel_freq"}, gate=_g_intel_freq),
-    _m("gpu_intel_usage",      needs={"gpu_intel_usage"}, gate=_g_intel_pci),
+    _m("gpu_intel_usage",      needs={"gpu_intel_usage"}, gate=_g_intel_pci, forms=_TRACED),
     _m("gpu_intel_dec_usage",  needs={"gpu_intel_dec"},   gate=_g_intel_pci),
-    _m("gpu_amd_usage",        needs={"gpu_amd"}, gate=_g_amd),
+    _m("gpu_amd_usage",        needs={"gpu_amd"}, gate=_g_amd, forms=_TRACED),
     _m("gpu_amd_mem_usage",    needs={"gpu_amd"}, gate=_g_amd_vram),
     _m("gpu_amd_temp",         needs={"gpu_amd"}, gate=_g_amd_temp),
     _m("gpu_amd_fan_speed",    needs={"gpu_amd"}, gate=_g_amd_fan),

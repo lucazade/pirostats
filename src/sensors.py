@@ -21,7 +21,7 @@ import psutil
 from config import BRAILLE_LENGTH_MULTIPLIER, Config, SensorOverrides
 from netlink import Routes
 from nl80211 import Nl80211, Rate as WifiRate
-from registry import needed_capabilities
+from registry import history_cap, needed_capabilities
 
 try:
     from bolt_battery import query as _bolt_query
@@ -243,6 +243,14 @@ class DaemonState:
     gpu_dec_history: list[int] = field(default_factory=list)
     gpu_history_sample_ts: float = float("-inf")
 
+    # Per-GPU usage history for the :spark/:braille forms of gpu_*_usage. Each
+    # buffer exists only while such a form is configured for that GPU
+    # (registry.history_cap), so nothing is kept or sampled otherwise.
+    gpu_nvidia_history: list[int] = field(default_factory=list)
+    gpu_intel_history: list[int] = field(default_factory=list)
+    gpu_amd_history: list[int] = field(default_factory=list)
+    gpu_trace_sample_ts: float = float("-inf")
+
     # Network up/down byte-rate history (graphs page), sampled only while the
     # page is on (see _sample_net_history).
     net_up_history: list[int] = field(default_factory=list)
@@ -363,6 +371,10 @@ class Readings:
     # graphs page: the active GPU's usage + decoder history (vendor-resolved)
     gpu_usage_history: list[int] = field(default_factory=list)
     gpu_dec_history: list[int] = field(default_factory=list)
+    # gpu_*_usage:spark/:braille: each GPU's own usage history (empty unless configured)
+    gpu_nvidia_history: list[int] = field(default_factory=list)
+    gpu_intel_history: list[int] = field(default_factory=list)
+    gpu_amd_history: list[int] = field(default_factory=list)
     # graphs page: network up/down byte-rate history
     net_up_history: list[int] = field(default_factory=list)
     net_down_history: list[int] = field(default_factory=list)
@@ -631,6 +643,7 @@ def collect(
             r.gpu_amd_freq = freq // 1_000_000 if freq is not None else None
 
     _sample_gpu_history(state, cfg, hw, r)
+    _sample_gpu_trace_histories(state, cfg, caps, r)
 
     if "screen_brightness" in caps:
         with timed_section(timings, "screen_brightness"):
@@ -1550,6 +1563,45 @@ def _sample_gpu_history(state: DaemonState, cfg: Config, hw, r: Readings) -> Non
                 state.gpu_dec_history = state.gpu_dec_history[-max_len:]
     r.gpu_usage_history = list(state.gpu_usage_history)
     r.gpu_dec_history = list(state.gpu_dec_history)
+
+
+def _advance_trace(buf: list[int], wanted: bool, usage: Optional[int],
+                   due: bool, max_len: int) -> list[int]:
+    """One GPU's usage-history buffer after this poll: dropped when no trace form
+    wants it, extended on a sampling tick that has a reading, else unchanged."""
+    if not wanted:
+        return []
+    if due and usage is not None:
+        return (buf + [usage])[-max_len:]
+    return buf
+
+
+def _sample_gpu_trace_histories(state: DaemonState, cfg: Config, caps: set[str], r: Readings) -> None:
+    """Keep the usage history behind gpu_{nvidia,intel,amd}_usage's :spark and
+    :braille forms. Each GPU is sampled only while one of those forms is
+    configured for it (its `history:` capability), throttled to
+    display.history_interval and sized to the widest consumer, panel or tooltip;
+    with none configured it costs one set lookup per GPU and holds no buffer."""
+    nv = history_cap("gpu_nvidia_usage") in caps
+    it = history_cap("gpu_intel_usage") in caps
+    am = history_cap("gpu_amd_usage") in caps
+    if nv or it or am:
+        now = time.monotonic()
+        due = now - state.gpu_trace_sample_ts >= cfg.display.history_interval
+        if due:
+            state.gpu_trace_sample_ts = now
+        max_len = max(cfg.spark_panel.gpu_spark_length,
+                      cfg.spark_tooltip.gpu_spark_length,
+                      cfg.braille_panel.gpu_braille_length * BRAILLE_LENGTH_MULTIPLIER,
+                      cfg.braille_tooltip.gpu_braille_length * BRAILLE_LENGTH_MULTIPLIER)
+    else:
+        due, max_len = False, 0
+    state.gpu_nvidia_history = _advance_trace(state.gpu_nvidia_history, nv, r.gpu_usage, due, max_len)
+    state.gpu_intel_history = _advance_trace(state.gpu_intel_history, it, r.gpu_intel_usage, due, max_len)
+    state.gpu_amd_history = _advance_trace(state.gpu_amd_history, am, r.gpu_amd_usage, due, max_len)
+    r.gpu_nvidia_history = list(state.gpu_nvidia_history)
+    r.gpu_intel_history = list(state.gpu_intel_history)
+    r.gpu_amd_history = list(state.gpu_amd_history)
 
 
 def _sample_net_history(state: DaemonState, cfg: Config, r: Readings) -> None:

@@ -110,7 +110,7 @@ def spark_html(f, history: Optional[list[int]], hist_name: str, tooltip: bool) -
         return ""
     cfg    = _surface_cfg(f, "spark", tooltip)
     thr    = getattr(f._cfg.thresholds, hist_name)
-    length = cfg.cpu_spark_length if hist_name == "cpu_spark" else cfg.mem_spark_length
+    length = getattr(cfg, f"{hist_name}_length")
     recent = history[-length:]
     missing = length - len(recent)
     out = f'<span class="spark-empty">{BLOCK_RAMP[0] * missing}</span>' if missing else ""
@@ -159,8 +159,7 @@ def braille_html(f, history: Optional[list[int]], prefix: str, tooltip: bool,
     if history is None:
         return ""
     cfg      = _surface_cfg(f, "braille", tooltip)
-    base_len = chars if chars is not None else (cfg.cpu_braille_length if prefix == "cpu"
-                                                else cfg.mem_braille_length)
+    base_len = chars if chars is not None else getattr(cfg, f"{prefix}_braille_length")
     length   = base_len * BRAILLE_LENGTH_MULTIPLIER
     recent = history[-length:]
     padded: list[Optional[int]] = [None] * (length - len(recent)) + recent

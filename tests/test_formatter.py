@@ -640,3 +640,36 @@ def test_wifi_ant2_gate_follows_the_radio_or_the_live_chains():
     assert two._available("wifi_ant2", Readings())
     assert unknown._available("wifi_ant2", Readings(wifi_chains=[-50, -52]))
     assert not unknown._available("wifi_ant2", Readings())
+
+
+# ── gpu_*_usage trace forms ──────────────────────────────────────────────────
+
+def _gpu_tooltip(token, **readings):
+    cfg = Config()
+    cfg.tooltip = Surface(sections=[Section(key="gpu", title="GPU", items=[token])])
+    fmt = PanelFormatter(cfg, _bare_hw(has_nvidia=True, intel_gpu_pci="0000:00:02.0"))
+    return fmt.format_tooltip(Readings(**readings))
+
+
+def test_gpu_braille_value_shows_the_history_and_the_number():
+    html = _gpu_tooltip("gpu_nvidia_usage:braille_value",
+                        gpu_usage=60, gpu_nvidia_history=[10, 40, 60, 90])
+    assert "form-braille_value" in html and "grad-gpu-" in html and "60%" in html
+
+
+def test_gpu_spark_value_uses_the_gpu_thresholds():
+    html = _gpu_tooltip("gpu_intel_usage:spark_value",
+                        gpu_intel_usage=85, gpu_intel_history=[10, 85])
+    assert "form-spark_value" in html and "bar-crit" in html and "85%" in html
+
+
+def test_each_gpu_reads_its_own_history():
+    html = _gpu_tooltip("gpu_intel_usage:braille_value",
+                        gpu_intel_usage=5, gpu_intel_history=[5, 5],
+                        gpu_usage=90, gpu_nvidia_history=[90, 90])
+    assert "grad-gpu-0" in html and "grad-gpu-7" not in html
+
+
+def test_gpu_value_form_is_unchanged():
+    html = _gpu_tooltip("gpu_nvidia_usage", gpu_usage=35)
+    assert "35%" in html and "grad-gpu" not in html

@@ -43,8 +43,8 @@
               nested inside a bar/spark cell — .item-cpu_usage/.item-mem_usage
               with .form-bar/.form-spark — overridden per item via
               ".item-<metrica>.form-<forma> .bar-<state>")
-              .grad-cpu-0..7 | .grad-mem-0..7 (on <span>s nested inside
-              .item-cpu_usage/.item-mem_usage .form-braille — braille spark's 8-grade
+              .grad-cpu-0..7 | .grad-mem-0..7 | .grad-gpu-0..7 (on <span>s nested inside
+              .item-cpu_usage/.item-mem_usage/.item-gpu_*_usage .form-braille — braille spark's 8-grade
               continuous gradient, own palette per prefix, independent of
               good/warn/crit's 3-band thresholds; unstyled/no class = blank
               padding cell, not "empty" like bar-empty)
@@ -246,6 +246,18 @@
 .grad-mem-5 { color: #ce3192; }
 .grad-mem-6 { color: #e75249; }
 .grad-mem-7 { color: #ff7300; }
+
+/* gpu: one palette for the Nvidia, Intel and AMD usage traces — cyan plateau
+   -> mint -> yellow -> orange -> pink -> magenta, a sweep clear of cpu's green
+   -> red and mem's white -> purple -> orange. */
+.grad-gpu-0 { color: #5ad7ff; }
+.grad-gpu-1 { color: #5ad7ff; }
+.grad-gpu-2 { color: #5ad7ff; }
+.grad-gpu-3 { color: #6ef0c8; }
+.grad-gpu-4 { color: #e8f05c; }
+.grad-gpu-5 { color: #ffb347; }
+.grad-gpu-6 { color: #ff6a8a; }
+.grad-gpu-7 { color: #ff3fd0; }
 
 /* Braille rows' font-size, kept independent from the rest of the row so it
    can be tuned without affecting label/value alignment elsewhere. "inherit"

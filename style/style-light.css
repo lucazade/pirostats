@@ -129,6 +129,15 @@
 .grad-mem-6 { color: #d0402f; }
 .grad-mem-7 { color: #d9600f; }
 
+.grad-gpu-0 { color: #0f8fc0; }
+.grad-gpu-1 { color: #0f8fc0; }
+.grad-gpu-2 { color: #0f8fc0; }
+.grad-gpu-3 { color: #12a37d; }
+.grad-gpu-4 { color: #b09a00; }
+.grad-gpu-5 { color: #d9822b; }
+.grad-gpu-6 { color: #d03a5f; }
+.grad-gpu-7 { color: #b0189a; }
+
 .item-cpu_usage.form-braille, .item-mem_usage.form-braille { font-size: inherit; }
 
 
