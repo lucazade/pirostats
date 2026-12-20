@@ -1992,8 +1992,9 @@ def _read_nvidia_smi() -> tuple[Optional[int], ...]:
         ], text=True, timeout=5)
         parts = [p.strip() for p in out.split(",")]
         def _i(v: str) -> Optional[int]:
+            # Some drivers print fractional values (temperature.gpu = "52.05").
             try:
-                return _pct_cap(int(v))
+                return _pct_cap(round(float(v)))
             except ValueError:
                 return None
         # Caller unpacks (temp, usage, mem, dec, fan). The query lists fan.speed

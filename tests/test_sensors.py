@@ -44,3 +44,13 @@ def test_resolve_mounts_auto_ignores_bare_root_dir(monkeypatch):
     monkeypatch.setattr(sensors.psutil, "disk_partitions",
                         lambda: [_Part("/"), _Part("/mnt")])
     assert sensors._resolve_mounts(cfg) == ["/"]
+
+
+# ── _read_nvidia_smi ──────────────────────────────────────────────────────────
+
+def test_read_nvidia_smi_accepts_fractional_values(monkeypatch):
+    # Some drivers print temperature.gpu as "52.05"; integers and "[N/A]" must
+    # keep working (None for the unreadable field only).
+    monkeypatch.setattr(sensors.subprocess, "check_output",
+                        lambda *a, **k: "52.05, 30, 12, [N/A], 7\n")
+    assert sensors._read_nvidia_smi() == (52, 30, 12, 7, None)
