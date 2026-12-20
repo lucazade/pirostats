@@ -2044,7 +2044,10 @@ def _read_nvidia_pynvml() -> Optional[tuple[Optional[int], ...]]:
     except Exception:
         dec = None
     try:
-        mem = pynvml.nvmlDeviceGetMemoryInfo(h)
+        try:   # v2 leaves the driver's reserved memory out of `used`, like nvidia-smi
+            mem = pynvml.nvmlDeviceGetMemoryInfo(h, pynvml.nvmlMemory_v2)
+        except Exception:   # an older library/driver without the v2 struct
+            mem = pynvml.nvmlDeviceGetMemoryInfo(h)
         used_mib, total_mib = mem.used // (1024 * 1024), mem.total // (1024 * 1024)
     except Exception:
         used_mib = total_mib = None

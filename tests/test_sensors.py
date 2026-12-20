@@ -159,8 +159,11 @@ class _FakeNvml:
     raise, as on a driver that doesn't expose it."""
     NVML_TEMPERATURE_GPU = 0
 
-    def __init__(self, mem_fails=False):
+    nvmlMemory_v2 = 2
+
+    def __init__(self, mem_fails=False, has_v2=True):
         self.mem_fails = mem_fails
+        self.has_v2 = has_v2
 
     def nvmlDeviceGetTemperature(self, h, kind): return 47
     def nvmlDeviceGetUtilizationRates(self, h):
@@ -168,11 +171,15 @@ class _FakeNvml:
     def nvmlDeviceGetFanSpeed(self, h): return 25
     def nvmlDeviceGetDecoderUtilization(self, h): return (0, 1000)
 
-    def nvmlDeviceGetMemoryInfo(self, h):
+    def nvmlDeviceGetMemoryInfo(self, h, version=None):
         if self.mem_fails:
             raise RuntimeError("not supported")
+        if version is not None and not self.has_v2:
+            raise TypeError("takes 1 positional argument")
         mib = 1024 * 1024
-        return type("M", (), {"used": 775 * mib, "total": 4096 * mib})()
+        # v1 counts the driver's 67 MiB reserve as used; v2 (nvidia-smi's figure) doesn't
+        used = 775 if version is not None else 775 + 67
+        return type("M", (), {"used": used * mib, "total": 4096 * mib})()
 
 
 def test_read_nvidia_pynvml_reports_vram_occupancy(monkeypatch):
@@ -180,6 +187,12 @@ def test_read_nvidia_pynvml_reports_vram_occupancy(monkeypatch):
     monkeypatch.setattr(sensors, "_pynvml_handle_get", lambda: object())
     # (temp, usage, vram %, dec, fan, used MiB, total MiB): 19% = 775/4096, not the 7% load
     assert sensors._read_nvidia_pynvml() == (47, 3, 19, 0, 25, 775, 4096)
+
+
+def test_read_nvidia_pynvml_falls_back_to_the_v1_memory_call(monkeypatch):
+    monkeypatch.setattr(sensors, "pynvml", _FakeNvml(has_v2=False), raising=False)
+    monkeypatch.setattr(sensors, "_pynvml_handle_get", lambda: object())
+    assert sensors._read_nvidia_pynvml() == (47, 3, 21, 0, 25, 842, 4096)
 
 
 def test_read_nvidia_pynvml_memory_failure_only_blanks_the_memory(monkeypatch):
