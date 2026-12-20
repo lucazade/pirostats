@@ -117,3 +117,33 @@ def test_misplaced_items_flags_panel_only_in_tooltip():
 def test_misplaced_items_ignores_unknown_names():
     bad_panel, _ = misplaced_items(panel_names={"totally_bogus"}, tooltip_names=set())
     assert bad_panel == set()
+
+
+# ── GPU usage history forms ───────────────────────────────────────────────────
+
+_GPU_USAGE = ("gpu_nvidia_usage", "gpu_intel_usage", "gpu_amd_usage")
+
+
+def test_gpu_usage_takes_the_value_and_trace_forms():
+    for metric in _GPU_USAGE:
+        for form in ("spark", "braille", "spark_value", "braille_value"):
+            assert parse(f"{metric}:{form}") is not None, f"{metric}:{form}"
+        assert parse(f"{metric}:bar") is None            # no live-bar menu for a GPU
+        assert parse(f"{metric}:bar_braille") is None    # the combos label cpu/mem only
+
+
+def test_gpu_usage_trace_form_surfaces_follow_the_form():
+    assert _where("gpu_intel_usage:braille_value") == Surface.TOOLTIP
+    assert _where("gpu_intel_usage:braille") == Surface.PANEL
+
+
+def test_gpu_history_is_requested_only_for_a_configured_trace_form():
+    caps = needed_capabilities(_cfg(tooltip=["gpu_intel_usage:braille_value"]))
+    assert "history:gpu_intel_usage" in caps
+    assert not {"history:gpu_nvidia_usage", "history:gpu_amd_usage"} & caps
+
+
+def test_gpu_history_is_not_requested_for_the_plain_value():
+    for metric in _GPU_USAGE:
+        caps = needed_capabilities(_cfg(tooltip=[metric], panel=[metric]))
+        assert not any(c.startswith("history:") for c in caps)

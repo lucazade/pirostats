@@ -20,6 +20,7 @@ names resolve to nothing, hence the blanket F821 waiver. Only vulture parses it.
 # Most fields are also named literally somewhere; these never are.
 cpu_spark
 mem_spark
+gpu_spark
 gpu_nvidia_mem_usage
 gpu_amd_mem_usage
 

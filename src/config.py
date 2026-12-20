@@ -133,12 +133,13 @@ class BarConfig:
 
 @dataclass
 class SparkConfig:
-    """Visual-only knobs for the block spark (cpu_usage:spark/mem_usage:spark) —
-    length in chars; the color comes from the cpu_spark/mem_spark
-    thresholds. Enable/disable lives in the item toggle, not here. The sampling
+    """Visual-only knobs for the block spark (cpu_usage:spark/mem_usage:spark and
+    the GPU usage metrics') — length in chars; the color comes from the
+    cpu_spark/mem_spark/gpu_spark thresholds. Enable/disable lives in the item toggle, not here. The sampling
     cadence of the shared history buffer is display.history_interval."""
     cpu_spark_length: int = 5
     mem_spark_length: int = 5
+    gpu_spark_length: int = 5
 
 
 @dataclass
@@ -149,6 +150,7 @@ class BrailleConfig:
     widths; both read the same history buffer (display.history_interval)."""
     cpu_braille_length: int = 5
     mem_braille_length: int = 5
+    gpu_braille_length: int = 5
 
 
 @dataclass
@@ -221,6 +223,7 @@ class ThresholdConfig:
     # where the number itself deserves attention.
     cpu_spark: list[int] = field(default_factory=lambda: [55, 80])
     mem_spark: list[int] = field(default_factory=lambda: [50, 75])
+    gpu_spark: list[int] = field(default_factory=lambda: [55, 80])
     mem_usage: list[int] = field(default_factory=lambda: [60, 80])
     # Top-processes page: per-process bands, distinct from the system-wide ones
     # above — a single process rarely reaches 60% RAM, so those would never fire.
@@ -743,8 +746,10 @@ def _auto_fit_panel(cfg: "Config", geo: PanelGeometry) -> None:
         # column, so cols glyphs fill it like the bar.
         cfg.spark_panel.cpu_spark_length = cols
         cfg.spark_panel.mem_spark_length = cols
+        cfg.spark_panel.gpu_spark_length = cols
         cfg.braille_panel.cpu_braille_length = cols
         cfg.braille_panel.mem_braille_length = cols
+        cfg.braille_panel.gpu_braille_length = cols
         # Only meaningful with a small-font bar (height>0); with height 0
         # _bar_layout_width returns None and the bar's real width (≈ cols) is used.
         if h > 0:

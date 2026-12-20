@@ -124,15 +124,17 @@ width = 1
 
 # Spark and braille read the same history buffer (cadence:
 # display.history_interval) with independent widths, in characters. Spark is
-# colored by [thresholds].cpu_spark/mem_spark; braille uses a gradient.
+# colored by [thresholds].cpu_spark/mem_spark/gpu_spark; braille uses a gradient.
 
 [spark_tooltip]
 cpu_spark_length = 10
 mem_spark_length = 10
+gpu_spark_length = 10   # shared by the Nvidia, Intel and AMD usage items
 
 [braille_tooltip]
 cpu_braille_length = 10
 mem_braille_length = 10
+gpu_braille_length = 10   # shared by the Nvidia, Intel and AMD usage items
 
 
 # ── Thresholds ────────────────────────────────────────────────────────────────
@@ -165,6 +167,7 @@ mem_braille_length = 10
 cpu_spark            = [55, 80]
 cpu_usage            = [70, 90]
 mem_spark            = [50, 75]
+gpu_spark            = [55, 80]
 mem_usage            = [60, 80]
 top_process_cpu      = [70, 90]
 top_process_mem      = [25, 50]

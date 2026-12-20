@@ -53,21 +53,30 @@ def _form_token(form: Form | None, vertical: bool) -> str | None:
 GroupFn = object  # (f, ident, r, tooltip) -> list[Row]
 
 
+def _traced(attr: str, thrf: str, hist: str, sparkname: str, bpref: str) -> dict:
+    """The value and history-trace forms of a metric with a history buffer:
+    `attr` is the Readings field of the live value, `hist` that of its buffer,
+    `sparkname` the shared spark threshold/length name, `bpref` the braille
+    gradient/length prefix."""
+    thr = _thr(thrf)
+    return {
+        Form.VALUE:         row(label(), value(attr, "%", thr)),
+        Form.SPARK:         (lambda f, ident, r, t: traces.spark_row(f, getattr(r, hist), sparkname, t, ident)),
+        Form.BRAILLE:       (lambda f, ident, r, t: traces.braille_row(f, getattr(r, hist), bpref, t, ident)),
+        Form.SPARK_VALUE:   row(label(), spark(hist, sparkname), value(attr, "%", thr)),
+        Form.BRAILLE_VALUE: row(label(), braille(hist, bpref), value(attr, "%", thr)),
+    }
+
+
 def _historied(attr: str, thrf: str, hist: str, sparkname: str, bpref: str) -> dict:
     """The 8 forms of the historied metrics (cpu_usage/mem_usage), parametrized."""
-    thr = _thr(thrf)
-
     def bar(f, ident, r, t):  # :bar = bar (vertical) or column (horizontal)
         v, th = getattr(r, attr), getattr(f._cfg.thresholds, thrf)
         return traces.bar_row(f, v, th, t, ident) if f._vertical else traces.column_row(f, v, th, ident)
 
     return {
-        Form.VALUE:         row(label(), value(attr, "%", thr)),
+        **_traced(attr, thrf, hist, sparkname, bpref),
         Form.BAR:           bar,
-        Form.SPARK:         (lambda f, ident, r, t: traces.spark_row(f, getattr(r, hist), sparkname, t, ident)),
-        Form.BRAILLE:       (lambda f, ident, r, t: traces.braille_row(f, getattr(r, hist), bpref, t, ident)),
-        Form.SPARK_VALUE:   row(label(), spark(hist, sparkname), value(attr, "%", thr)),
-        Form.BRAILLE_VALUE: row(label(), braille(hist, bpref), value(attr, "%", thr)),
         Form.BAR_SPARK:     (lambda f, ident, r, t: traces.bar_spark_row(
             f, bpref, getattr(r, attr), getattr(f._cfg.thresholds, thrf), getattr(r, hist), sparkname, t)),
         Form.BAR_BRAILLE:   (lambda f, ident, r, t: traces.bar_braille_row(
@@ -83,6 +92,17 @@ for _pref, _attr, _hist, _spark in [
     for _form, _fn in _historied(_attr, _attr, _hist, _spark, _pref).items():
         _RENDER[(_attr, _form)] = _fn
 
+# The GPU usage metrics: value + traces, one shared spark/braille look ("gpu").
+# (metric, Readings field of the live value, Readings field of its buffer)
+GPU_TRACED = (
+    ("gpu_nvidia_usage", "gpu_usage",        "gpu_nvidia_history"),
+    ("gpu_intel_usage",  "gpu_intel_usage",  "gpu_intel_history"),
+    ("gpu_amd_usage",    "gpu_amd_usage",    "gpu_amd_history"),
+)
+for _metric, _attr, _hist in GPU_TRACED:
+    for _form, _fn in _traced(_attr, _metric, _hist, "gpu_spark", "gpu").items():
+        _RENDER[(_metric, _form)] = _fn
+
 # mem_usage:value gains a GB used/total middle column (tooltip-only, like disks);
 # cpu has no GB, so this overrides only the mem VALUE form from the loop above.
 _RENDER[("mem_usage", Form.VALUE)] = row(
@@ -95,14 +115,11 @@ _RENDER.update({
     ("cpu_freq", Form.VALUE): row(label(), turbo_icon(), freq_value("cpu_freq")),  # intrinsic turbo
     ("cpu_turbo", Form.VALUE): row(label(), turbo_value()),
     ("gpu_nvidia_temp", Form.VALUE): row(label(), value("gpu_temp", _TEMP, _thr("gpu_nvidia_temp"))),
-    ("gpu_nvidia_usage", Form.VALUE): row(label(), value("gpu_usage", "%", _thr("gpu_nvidia_usage"))),
     ("gpu_nvidia_mem_usage", Form.VALUE): row(label(), value("gpu_mem", "%", _thr("gpu_nvidia_mem_usage"))),
     ("gpu_nvidia_dec_usage", Form.VALUE): row(label(), value("gpu_dec", "%", _thr("gpu_nvidia_dec_usage"))),
     ("gpu_nvidia_fan_speed", Form.VALUE): row(label(), gpu_fan_value()),
     ("gpu_intel_freq", Form.VALUE): row(label(), freq_value("gpu_intel_freq")),
-    ("gpu_intel_usage", Form.VALUE): row(label(), value("gpu_intel_usage", "%", _thr("gpu_intel_usage"))),
     ("gpu_intel_dec_usage", Form.VALUE): row(label(), value("gpu_intel_dec_usage", "%", _thr("gpu_intel_dec_usage"))),
-    ("gpu_amd_usage", Form.VALUE): row(label(), value("gpu_amd_usage", "%", _thr("gpu_amd_usage"))),
     ("gpu_amd_mem_usage", Form.VALUE): row(label(), value("gpu_amd_mem_usage", "%", _thr("gpu_amd_mem_usage"))),
     ("gpu_amd_temp", Form.VALUE): row(label(), value("gpu_amd_temp", _TEMP, _thr("gpu_amd_temp"))),
     ("gpu_amd_fan_speed", Form.VALUE): row(label(), fan_value("gpu_amd_fan_speed")),
@@ -214,6 +231,17 @@ _NOTIFY_CAPS = {
 }
 
 
+# Forms that read a history buffer, and the metrics whose buffer is only kept
+# while such a form is configured: the buffer is sampled on that capability.
+_TRACE_FORMS = frozenset({Form.SPARK, Form.BRAILLE, Form.SPARK_VALUE, Form.BRAILLE_VALUE})
+_GPU_TRACED_METRICS = frozenset(m for m, _, _ in GPU_TRACED)
+
+
+def history_cap(metric: str) -> str:
+    """The capability that turns on `metric`'s usage-history sampling."""
+    return f"history:{metric}"
+
+
 def needed_capabilities(cfg) -> set[str]:
     """Sensor capabilities to read this poll: the union of the configured
     metrics' `needs` plus the ones enabled notifications consume. cpu_usage/
@@ -223,6 +251,8 @@ def needed_capabilities(cfg) -> set[str]:
         parsed = parse(token)
         if parsed:
             caps |= METRICS[parsed[0]].needs
+            if parsed[1] in _TRACE_FORMS and parsed[0] in _GPU_TRACED_METRICS:
+                caps.add(history_cap(parsed[0]))
     n = cfg.notifications
     for flag, cap in _NOTIFY_CAPS.items():
         if getattr(n, flag, False):

@@ -21,9 +21,9 @@ does it take a `:suffix`. See [TOKEN_GRAMMAR.md](TOKEN_GRAMMAR.md) for the rule.
 
 ## CPU & memory
 
-`cpu_usage` and `mem_usage` are the only items with a recorded history, so they
-are the only ones with a visual menu. The seven suffixed forms below exist for
-both — `mem_usage:bar`, `mem_usage:spark`, … mirror `cpu_usage` exactly.
+`cpu_usage` and `mem_usage` have the full visual menu: the seven suffixed forms
+below exist for both — `mem_usage:bar`, `mem_usage:spark`, … mirror `cpu_usage`
+exactly. The GPU usage items (see GPU) take its history forms too.
 
 | Token | Where | What it shows | Example row |
 | --- | --- | --- | --- |
@@ -57,6 +57,13 @@ Every vendor's rows are gated on that hardware being present, so listing all
 three families costs nothing on a machine that has one of them. AMD reads plain
 `amdgpu` sysfs (no library, no fork) and exposes no decoder counter, so it has no
 `dec_usage` twin; its fan is RPM, where NVIDIA's is a duty percent.
+
+`gpu_nvidia_usage`, `gpu_intel_usage` and `gpu_amd_usage` also take the history
+forms `:spark`, `:braille` (panel) and `:spark_value`, `:braille_value`
+(tooltip), written like `cpu_usage`'s — e.g. `gpu_intel_usage:braille_value`
+gives `Igpu usage: ⣤⣶⣷ 11%`. Their length is `gpu_spark_length` /
+`gpu_braille_length` in `config.toml`. The history is recorded only while such a
+form is configured for that GPU; without one nothing is sampled.
 
 | Token | Where | What it shows | Example row |
 | --- | --- | --- | --- |
