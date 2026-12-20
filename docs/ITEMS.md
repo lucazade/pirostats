@@ -46,9 +46,9 @@ both — `mem_usage:bar`, `mem_usage:spark`, … mirror `cpu_usage` exactly.
 | Token | Where | What it shows | Example row |
 | --- | --- | --- | --- |
 | `disk_usage` | panel · tooltip | Filesystem usage, one row per mounted disk. In the tooltip the used/total GB ride in the middle. | `Root: 30G / 98G  32%` |
-| `hd_temp` | panel · tooltip | Disk temperature (SMART), one row per drive. | `Disk Nvme:  31°C` |
-| `hd_temp:pair` | tooltip | The same, two drives per row to save space. | `Nvme: 31°C   Sda: 34°C` |
-| `disk_smart:pair` | tooltip | SMART health verdict per drive, two per row. | `Nvme: OK   Sda: OK` |
+| `hd_temp` | panel · tooltip | Disk temperature (SMART), one row per drive. | `Disk Nvme0:  31°C` |
+| `hd_temp:pair` | tooltip | The same, two drives per row to save space. | `Nvme0: 31°C   Sda: 34°C` |
+| `disk_smart:pair` | tooltip | SMART health verdict per drive, two per row. | `Nvme0: OK   Sda: OK` |
 | `disk_io` | panel · tooltip | Read/write throughput of the main disk (adapts to orientation). | `Read: 0   Write: 4M` |
 
 ## GPU

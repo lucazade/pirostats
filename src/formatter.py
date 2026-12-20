@@ -676,12 +676,11 @@ class PanelFormatter:
     @staticmethod
     def _hd_label(label: str) -> str:
         """Short display label: nvme namespace block device -> controller
-        name, then strip the trailing device index — e.g. 'nvme0n1' -> 'nvme0'
-        -> 'Nvme'; 'sda' -> 'Sda' (unchanged but capitalized). First letter
+        name, keeping the controller index so several drives stay apart —
+        e.g. 'nvme0n1' -> 'nvme0' -> 'Nvme0'; 'sda' -> 'Sda'. First letter
         capitalized (rest left as-is)."""
         m = re.match(r"^(nvme\d+)n\d+$", label)
         base = m.group(1) if m else label
-        base = base.rstrip("0123456789")
         return base[:1].upper() + base[1:]
 
     def _pair_grid(

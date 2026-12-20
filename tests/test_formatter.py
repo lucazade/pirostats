@@ -215,8 +215,9 @@ def test_canonical_width_covers_every_tooltip_item_guard():
     assert not failures, "unmaxed width-driving field(s) in _maxed_readings:\n  " + "\n  ".join(failures)
 
 
-def test_hd_label_strips_trailing_index():
-    assert PanelFormatter._hd_label("nvme0") == "Nvme"
+def test_hd_label_keeps_controller_index():
+    assert PanelFormatter._hd_label("nvme0") == "Nvme0"
+    assert PanelFormatter._hd_label("nvme3") == "Nvme3"
 
 
 def test_hd_label_no_trailing_index():
@@ -224,7 +225,7 @@ def test_hd_label_no_trailing_index():
 
 
 def test_hd_label_nvme_namespace_block_device():
-    assert PanelFormatter._hd_label("nvme0n1") == "Nvme"
+    assert PanelFormatter._hd_label("nvme0n1") == "Nvme0"
 
 
 # ── cpu_usage/mem_usage bar+history decoupling ───────────────────────────────
