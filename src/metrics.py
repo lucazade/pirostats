@@ -94,7 +94,7 @@ def _m(name, **kw) -> tuple[str, Metric]:
 
 
 METRICS: dict[str, Metric] = dict([
-    # ── cpu/mem usage: the only ones with a history → full visual menu ──
+    # ── cpu/mem usage: a history plus the bar combos → the full visual menu ──
     _m("cpu_usage",  forms=_HISTORIED),
     _m("mem_usage",  forms=_HISTORIED),
     _m("swap_usage", needs={"swap_usage"}, gate=_g_swap),
