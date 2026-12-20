@@ -74,12 +74,12 @@ position. In `machines.toml` `items_add` appends to the end instead, so use
 | Token | Where | What it shows | Example row |
 | --- | --- | --- | --- |
 | `gpu_nvidia_usage` | panel · tooltip | NVIDIA GPU utilization, %. | `Gpu usage:  35%` |
-| `gpu_nvidia_mem_usage` | panel · tooltip | NVIDIA VRAM utilization, %. | `Gpu mem usage:  48%` |
+| `gpu_nvidia_mem_usage` | panel · tooltip | NVIDIA VRAM occupancy (used/total), %. The tooltip adds the used and total size between label and value: MiB on a card under 10 GiB, GiB above. | `Gpu mem usage:  775M / 4096M  19%` |
 | `gpu_nvidia_dec_usage` | panel · tooltip | NVIDIA video-decoder utilization, %. | `Gpu decoder usage:  0%` |
 | `gpu_nvidia_temp` | panel · tooltip | NVIDIA GPU temperature. | `Gpu temp:  52°C` |
 | `gpu_nvidia_fan_speed` | panel · tooltip | NVIDIA fan, %; `off` when idle at 0. | `Gpu fan speed:  off` |
 | `gpu_amd_usage` | panel · tooltip | AMD GPU utilization, %. | `Radeon usage:  9%` |
-| `gpu_amd_mem_usage` | panel · tooltip | AMD VRAM occupancy (used/total), %. | `Radeon vram usage:  11%` |
+| `gpu_amd_mem_usage` | panel · tooltip | AMD VRAM occupancy (used/total), %; the tooltip adds the used / total size like the NVIDIA row. | `Radeon vram usage:  1G / 12G  11%` |
 | `gpu_amd_temp` | panel · tooltip | AMD GPU temperature (the `edge` sensor). | `Radeon temp:  48°C` |
 | `gpu_amd_fan_speed` | panel · tooltip | AMD fan in RPM; `off` when idle at 0. | `Radeon fan speed:  off` |
 | `gpu_amd_freq` | panel · tooltip | AMD GPU clock frequency (`sclk`). | `Radeon freq:  144 MHz` |

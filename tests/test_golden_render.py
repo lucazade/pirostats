@@ -62,6 +62,8 @@ def _full_readings() -> Readings:
         battery_mouse=BatteryPeriph("Logi Mouse", "90%"),
         battery_kbd=BatteryPeriph("Logi Kbd", "85%"),
         gpu_temp=60, gpu_usage=30, gpu_mem=40, gpu_dec=5, gpu_fan=25,
+        gpu_mem_used_mib=3277, gpu_mem_total_mib=8192,
+        gpu_amd_mem_used_mib=7373, gpu_amd_mem_total_mib=16384,
         gpu_intel_freq=900, gpu_intel_usage=20, gpu_intel_dec_usage=2,
         gpu_amd_usage=35, gpu_amd_mem_usage=45, gpu_amd_temp=58,
         gpu_amd_fan_speed=1100, gpu_amd_freq=2100,

@@ -1,3 +1,5 @@
+import re
+
 from config import Config, Section, Surface
 from formatter import PanelFormatter, _fmt_perc, _net_fmt, _normalize_separators, _val_cell, group_rows_into_blocks
 from mono_render import global_width_of
@@ -171,6 +173,7 @@ def _guard_readings(hi: bool) -> Readings:
         battery_mouse=BatteryPeriph("Mouse", "100%" if hi else "0%"),
         battery_kbd=BatteryPeriph("Kbd", "100%" if hi else "0%"),
         gpu_temp=100 if hi else 0, gpu_usage=100 if hi else 0, gpu_mem=100 if hi else 0,
+        gpu_mem_used_mib=8192 if hi else 0, gpu_mem_total_mib=8192,
         gpu_dec=100 if hi else 0, gpu_fan=100 if hi else 0,
         gpu_intel_freq=9999 if hi else 0, gpu_intel_usage=100 if hi else 0, gpu_intel_dec_usage=100 if hi else 0,
         screen_brightness=100 if hi else 0, system_updates=999 if hi else 0, server_ok=True,
@@ -673,3 +676,44 @@ def test_each_gpu_reads_its_own_history():
 def test_gpu_value_form_is_unchanged():
     html = _gpu_tooltip("gpu_nvidia_usage", gpu_usage=35)
     assert "35%" in html and "grad-gpu" not in html
+
+
+# ── gpu vram: "used / total" column ──────────────────────────────────────────
+
+def _vram_tooltip(token="gpu_nvidia_mem_usage", **readings):
+    cfg = Config()
+    cfg.tooltip = Surface(sections=[Section(key="gpu", title="GPU", items=[token])])
+    fmt = PanelFormatter(cfg, _bare_hw(has_nvidia=True))
+    return fmt, fmt.format_tooltip(Readings(**readings))
+
+
+def test_vram_of_a_small_card_reads_in_mib():
+    _, html = _vram_tooltip(gpu_mem=19, gpu_mem_used_mib=775, gpu_mem_total_mib=4096)
+    assert "775M" in html and "/ 4096M" in html and "19%" in html
+
+
+def test_vram_of_a_big_card_reads_in_gib():
+    _, html = _vram_tooltip(gpu_mem=80, gpu_mem_used_mib=19660, gpu_mem_total_mib=24576)
+    assert "19G" in html and "/ 24G" in html and "80%" in html
+
+
+def test_vram_column_keeps_its_width_as_the_usage_moves():
+    fmt, lo = _vram_tooltip(gpu_mem=0, gpu_mem_used_mib=5, gpu_mem_total_mib=4096)
+    _, hi = _vram_tooltip(gpu_mem=99, gpu_mem_used_mib=4096, gpu_mem_total_mib=4096)
+    strip = lambda h: re.sub(r"<[^>]+>", "", h).replace("&nbsp;", " ")
+    assert len(strip(lo)) == len(strip(hi))
+
+
+def test_vram_column_is_tooltip_only_and_absent_without_a_total():
+    cfg = Config()
+    fmt = PanelFormatter(cfg, _bare_hw(has_nvidia=True))
+    r = Readings(gpu_mem=19, gpu_mem_used_mib=775, gpu_mem_total_mib=4096)
+    panel = fmt._render_item("gpu_nvidia_mem_usage", r, tooltip=False)
+    assert len(panel[0]) == 2                       # label + value, no middle column
+    _, html = _vram_tooltip(gpu_mem=19)             # no MiB figures at all
+    assert "M /" not in html and "19%" in html
+
+
+def test_vram_is_coloured_by_the_occupancy_threshold():
+    _, html = _vram_tooltip(gpu_mem=95, gpu_mem_used_mib=3900, gpu_mem_total_mib=4096)
+    assert '<span class="crit">3900M</span>' in html

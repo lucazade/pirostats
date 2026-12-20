@@ -53,6 +53,10 @@ _.screen_brightness
 # vulture matches the name, so the one entry covers the Readings field too.
 gpu_amd_fan_speed
 gpu_amd_freq
+# The VRAM used-size fields are read by name too: items.vram_space gets them as
+# `getattr(r, used_attr)` from the registry's string arguments.
+gpu_mem_used_mib
+gpu_amd_mem_used_mib
 _.gpu_amd_mem_usage
 _.gpu_amd_fan_speed
 _.gpu_amd_freq

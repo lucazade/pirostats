@@ -52,8 +52,45 @@ def test_read_nvidia_smi_accepts_fractional_values(monkeypatch):
     # Some drivers print temperature.gpu as "52.05"; integers and "[N/A]" must
     # keep working (None for the unreadable field only).
     monkeypatch.setattr(sensors.subprocess, "check_output",
-                        lambda *a, **k: "52.05, 30, 12, [N/A], 7\n")
-    assert sensors._read_nvidia_smi() == (52, 30, 12, 7, None)
+                        lambda *a, **k: "52.05, 30, 7, [N/A], 775, 4096\n")
+    # (temp, usage, vram %, dec, fan, used MiB, total MiB)
+    assert sensors._read_nvidia_smi() == (52, 30, 19, None, 7, 775, 4096)
+
+
+def test_read_nvidia_smi_vram_is_occupancy_not_memory_controller_load(monkeypatch):
+    # utilization.memory (the controller's busy time) is no longer queried: the
+    # percentage is used/total, so an idle card with a full VRAM reads ~100%.
+    queried = []
+    def fake(cmd, **k):
+        queried.append(cmd[1])
+        return "40, 0, 25, 0, 4000, 4096\n"
+    monkeypatch.setattr(sensors.subprocess, "check_output", fake)
+    temp, usage, vram, *_ = sensors._read_nvidia_smi()
+    assert "utilization.memory" not in queried[0]
+    assert (usage, vram) == (0, 98)
+
+
+def test_read_nvidia_smi_without_memory_columns_degrades_to_none(monkeypatch):
+    monkeypatch.setattr(sensors.subprocess, "check_output",
+                        lambda *a, **k: "40, 10, 25, 0, [N/A], [N/A]\n")
+    assert sensors._read_nvidia_smi() == (40, 10, None, 0, 25, None, None)
+
+
+def test_vram_percent_caps_and_guards():
+    assert sensors._vram_percent(775, 4096) == 19
+    assert sensors._vram_percent(4096, 4096) == 99        # two digits, like every percentage
+    assert sensors._vram_percent(None, 4096) is None
+    assert sensors._vram_percent(10, 0) is None
+
+
+def test_read_amd_vram_converts_bytes_to_mib(tmp_path):
+    used, total = tmp_path / "used", tmp_path / "total"
+    used.write_text(str(3 * 1024 ** 3))
+    total.write_text(str(12 * 1024 ** 3))
+    hw = type("HW", (), {"amd_gpu_vram_used_path": used, "amd_gpu_vram_total_path": total})()
+    assert sensors._read_amd_vram(hw) == (25, 3072, 12288)
+    hw.amd_gpu_vram_total_path = tmp_path / "missing"
+    assert sensors._read_amd_vram(hw) == (None, None, None)
 
 # ── gpu_*_usage trace histories ───────────────────────────────────────────────
 
@@ -113,3 +150,39 @@ def test_gpu_trace_history_skips_a_poll_without_a_reading(monkeypatch):
     r = sensors.Readings(gpu_usage=None)
     sensors._sample_gpu_trace_histories(state, _trace_cfg(), {"history:gpu_nvidia_usage"}, r)
     assert r.gpu_nvidia_history == [7]
+
+
+# ── _read_nvidia_pynvml ───────────────────────────────────────────────────────
+
+class _FakeNvml:
+    """The slice of pynvml the reader calls; `mem_fails` makes the memory query
+    raise, as on a driver that doesn't expose it."""
+    NVML_TEMPERATURE_GPU = 0
+
+    def __init__(self, mem_fails=False):
+        self.mem_fails = mem_fails
+
+    def nvmlDeviceGetTemperature(self, h, kind): return 47
+    def nvmlDeviceGetUtilizationRates(self, h):
+        return type("U", (), {"gpu": 3, "memory": 7})()   # memory = controller load, unused
+    def nvmlDeviceGetFanSpeed(self, h): return 25
+    def nvmlDeviceGetDecoderUtilization(self, h): return (0, 1000)
+
+    def nvmlDeviceGetMemoryInfo(self, h):
+        if self.mem_fails:
+            raise RuntimeError("not supported")
+        mib = 1024 * 1024
+        return type("M", (), {"used": 775 * mib, "total": 4096 * mib})()
+
+
+def test_read_nvidia_pynvml_reports_vram_occupancy(monkeypatch):
+    monkeypatch.setattr(sensors, "pynvml", _FakeNvml(), raising=False)
+    monkeypatch.setattr(sensors, "_pynvml_handle_get", lambda: object())
+    # (temp, usage, vram %, dec, fan, used MiB, total MiB): 19% = 775/4096, not the 7% load
+    assert sensors._read_nvidia_pynvml() == (47, 3, 19, 0, 25, 775, 4096)
+
+
+def test_read_nvidia_pynvml_memory_failure_only_blanks_the_memory(monkeypatch):
+    monkeypatch.setattr(sensors, "pynvml", _FakeNvml(mem_fails=True), raising=False)
+    monkeypatch.setattr(sensors, "_pynvml_handle_get", lambda: object())
+    assert sensors._read_nvidia_pynvml() == (47, 3, None, 0, 25, None, None)

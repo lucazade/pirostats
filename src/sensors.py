@@ -303,7 +303,7 @@ class DaemonState:
     fan_speed_cache: dict[str, tuple[Optional[int], float]] = field(default_factory=dict)
 
     # GPU cache
-    gpu_cache: tuple = ()      # (temp, usage, mem, fan, dec)
+    gpu_cache: tuple = ()      # _read_nvidia's (temp, usage, mem %, dec, fan, used MiB, total MiB)
     gpu_cache_ts: float = 0.0
 
 
@@ -354,7 +354,9 @@ class Readings:
 
     gpu_temp: Optional[int] = None
     gpu_usage: Optional[int] = None
-    gpu_mem: Optional[int] = None
+    gpu_mem: Optional[int] = None             # VRAM occupancy %, used/total
+    gpu_mem_used_mib: Optional[int] = None
+    gpu_mem_total_mib: Optional[int] = None
     gpu_dec: Optional[int] = None
     gpu_fan: Optional[int] = None
 
@@ -364,6 +366,8 @@ class Readings:
 
     gpu_amd_usage: Optional[int] = None
     gpu_amd_mem_usage: Optional[int] = None   # VRAM occupancy %, not mem_busy
+    gpu_amd_mem_used_mib: Optional[int] = None
+    gpu_amd_mem_total_mib: Optional[int] = None
     gpu_amd_temp: Optional[int] = None
     gpu_amd_fan_speed: Optional[int] = None   # RPM (amdgpu reports RPM, not %)
     gpu_amd_freq: Optional[int] = None        # MHz
@@ -608,7 +612,8 @@ def collect(
 
     if "gpu_nvidia" in caps and hw.has_nvidia and not skip_slow:
         with timed_section(timings, "gpu_nvidia"):
-            r.gpu_temp, r.gpu_usage, r.gpu_mem, r.gpu_dec, r.gpu_fan = _read_nvidia(state)
+            (r.gpu_temp, r.gpu_usage, r.gpu_mem, r.gpu_dec, r.gpu_fan,
+             r.gpu_mem_used_mib, r.gpu_mem_total_mib) = _read_nvidia(state)
 
     if "gpu_intel_freq" in caps and hw.intel_gpu_freq_path:
         with timed_section(timings, "gpu_intel_freq"):
@@ -636,7 +641,8 @@ def collect(
             r.gpu_amd_usage     = _pct_cap(_read_path_int(hw.amd_gpu_busy_path))
             r.gpu_amd_temp      = _read_path_millideg(hw.amd_gpu_temp_path)
             r.gpu_amd_fan_speed = _read_path_int(hw.amd_gpu_fan_path)
-            r.gpu_amd_mem_usage = _read_amd_vram_percent(hw)
+            (r.gpu_amd_mem_usage, r.gpu_amd_mem_used_mib,
+             r.gpu_amd_mem_total_mib) = _read_amd_vram(hw)
             # amdgpu reports sclk in Hz; the freq cell renders MHz like cpu_freq.
             # `is not None`, not truthiness: an idle card really does report 0.
             freq = _read_path_int(hw.amd_gpu_freq_path)
@@ -2008,10 +2014,19 @@ def _pynvml_handle_get():
     return _pynvml_handle
 
 
+def _vram_percent(used_mib: Optional[int], total_mib: Optional[int]) -> Optional[int]:
+    """VRAM occupancy % from used/total, capped like every other percentage."""
+    if used_mib is None or not total_mib:
+        return None
+    return _pct_cap(round(used_mib * 100 / total_mib))
+
+
 def _read_nvidia_pynvml() -> Optional[tuple[Optional[int], ...]]:
-    """(temp, usage, mem, dec, fan) via NVML, or None on failure so the caller
-    can fall back to nvidia-smi. fan/decoder are optional (some GPUs/drivers
-    don't expose them) and degrade to None individually."""
+    """(temp, usage, vram %, dec, fan, vram used MiB, vram total MiB) via NVML,
+    or None on failure so the caller can fall back to nvidia-smi. fan/decoder/
+    memory are optional (some GPUs/drivers don't expose them) and degrade to
+    None individually. The memory figure is occupancy (used/total), not
+    `utilization.memory`, which is the memory controller's busy time."""
     h = _pynvml_handle_get()
     if h is None:
         return None
@@ -2028,33 +2043,40 @@ def _read_nvidia_pynvml() -> Optional[tuple[Optional[int], ...]]:
         dec = pynvml.nvmlDeviceGetDecoderUtilization(h)[0]
     except Exception:
         dec = None
-    return (_pct_cap(temp), _pct_cap(util.gpu), _pct_cap(util.memory),
-            _pct_cap(dec), _pct_cap(fan))
+    try:
+        mem = pynvml.nvmlDeviceGetMemoryInfo(h)
+        used_mib, total_mib = mem.used // (1024 * 1024), mem.total // (1024 * 1024)
+    except Exception:
+        used_mib = total_mib = None
+    return (_pct_cap(temp), _pct_cap(util.gpu), _vram_percent(used_mib, total_mib),
+            _pct_cap(dec), _pct_cap(fan), used_mib, total_mib)
 
 
 def _read_nvidia_smi() -> tuple[Optional[int], ...]:
     """Fallback for when pynvml (python-nvidia-ml-py) isn't installed or NVML
-    init failed. Same (temp, usage, mem, dec, fan) tuple as _read_nvidia_pynvml."""
+    init failed. Same tuple as _read_nvidia_pynvml."""
     try:
         out = subprocess.check_output([
             "nvidia-smi",
-            "--query-gpu=temperature.gpu,utilization.gpu,utilization.memory,"
-            "fan.speed,utilization.decoder",
+            "--query-gpu=temperature.gpu,utilization.gpu,fan.speed,"
+            "utilization.decoder,memory.used,memory.total",
             "--format=csv,noheader,nounits",
         ], text=True, timeout=5)
         parts = [p.strip() for p in out.split(",")]
-        def _i(v: str) -> Optional[int]:
+        def _num(v: str) -> Optional[int]:
             # Some drivers print fractional values (temperature.gpu = "52.05").
             try:
-                return _pct_cap(round(float(v)))
+                return round(float(v))
             except ValueError:
                 return None
-        # Caller unpacks (temp, usage, mem, dec, fan). The query lists fan.speed
-        # (parts[3]) before utilization.decoder (parts[4]), so dec is parts[4]
-        # and fan is parts[3] — not parts[3], parts[4] in order.
-        return _i(parts[0]), _i(parts[1]), _i(parts[2]), _i(parts[4]), _i(parts[3])
+        def _i(v: str) -> Optional[int]:
+            n = _num(v)
+            return _pct_cap(n) if n is not None else None
+        used_mib, total_mib = _num(parts[4]), _num(parts[5])
+        return (_i(parts[0]), _i(parts[1]), _vram_percent(used_mib, total_mib),
+                _i(parts[3]), _i(parts[2]), used_mib, total_mib)
     except (*_SUBPROCESS_ERRORS, IndexError):
-        return None, None, None, None, None
+        return (None,) * 7
 
 
 def _read_nvidia(state: DaemonState) -> tuple[Optional[int], ...]:
@@ -2068,16 +2090,16 @@ def _read_nvidia(state: DaemonState) -> tuple[Optional[int], ...]:
     return result
 
 
-def _read_amd_vram_percent(hw) -> Optional[int]:
-    """VRAM occupancy % from mem_info_vram_used/total. amdgpu's mem_busy_percent
-    is a bandwidth-utilization figure, not occupancy, so it isn't the analog of
-    Nvidia's memory number the mem_usage thresholds are written against — the
-    used/total ratio is."""
+def _read_amd_vram(hw) -> tuple[Optional[int], Optional[int], Optional[int]]:
+    """(occupancy %, used MiB, total MiB) from mem_info_vram_used/total. amdgpu's
+    mem_busy_percent is a bandwidth-utilization figure, not occupancy, so it isn't
+    the analog of the mem_usage thresholds' meaning — the used/total ratio is."""
     used  = _read_path_int(hw.amd_gpu_vram_used_path)
     total = _read_path_int(hw.amd_gpu_vram_total_path)
     if used is None or not total:
-        return None
-    return _pct_cap(round(used * 100 / total))
+        return None, None, None
+    used_mib, total_mib = used // (1024 * 1024), total // (1024 * 1024)
+    return _vram_percent(used_mib, total_mib), used_mib, total_mib
 
 
 def _read_count_file(path: str) -> Optional[int]:

@@ -88,6 +88,10 @@ def _maxed_readings(r: Readings, hw: HardwareInfo) -> Readings:
     m.gpu_intel_usage = m.gpu_intel_dec_usage = 100
     m.gpu_intel_freq = 9999
     m.gpu_amd_usage = m.gpu_amd_mem_usage = m.gpu_amd_temp = 100
+    if m.gpu_mem_total_mib is not None:                  # VRAM size is fixed; max only the used side
+        m.gpu_mem_used_mib = m.gpu_mem_total_mib
+    if m.gpu_amd_mem_total_mib is not None:
+        m.gpu_amd_mem_used_mib = m.gpu_amd_mem_total_mib
     m.gpu_amd_freq = 9999
     m.gpu_amd_fan_speed = 9999      # RPM, four digits like the chassis fans
     m.cpu_freq = 9999.0
@@ -655,8 +659,9 @@ class PanelFormatter:
     @staticmethod
     def _fmt_disk_space(used_gb: Optional[int], total_gb: Optional[int],
                         used_cls: Optional[str] = None,
-                        used_w: int = 0, total_w: int = 0) -> str:
-        """Middle column of the disk_usage item: "<used>G / <total>G". The used
+                        used_w: int = 0, total_w: int = 0, unit: str = "G") -> str:
+        """Middle column of the disk_usage item: "<used>G / <total>G" (`unit`
+        swaps the G, e.g. M for a small card's VRAM). The used
         space carries the threshold class (good/warn/crit) in its own span, so
         the color follows the disk's state; the "/" and the total stay on the
         .extra cell's default color.
@@ -667,7 +672,7 @@ class PanelFormatter:
         centerable as a unit (see disk_space + centermid in mono_render)."""
         if used_gb is None or total_gb is None:
             return ""
-        used_str, total_str = f"{used_gb}G", f"{total_gb}G"
+        used_str, total_str = f"{used_gb}{unit}", f"{total_gb}{unit}"
         used = f'<span class="{used_cls}">{used_str}</span>' if used_cls else used_str
         lead  = _nbsp(used_w - len(used_str))
         trail = _nbsp(total_w - len(total_str))

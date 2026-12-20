@@ -233,6 +233,32 @@ def mem_space(thr_fn: Callable[..., object]) -> CellFn:
     return cell
 
 
+# A card with at least this much VRAM reads as whole GiB ("19G / 24G"); a smaller
+# one as MiB ("775M / 4096M"), where whole GiB would hide most of the figure.
+_VRAM_GIB_FROM_MIB = 10 * 1024
+
+
+def vram_space(thr_fn: Callable[..., object], used_attr: str, total_attr: str,
+               pct_attr: str) -> CellFn:
+    """VRAM "used / total" middle column, tooltip-only like mem_space (None in the
+    panel). The unit follows the card's TOTAL, a fixed fact, so the column keeps
+    one width as the usage moves; the used side is right-aligned to the total's
+    width. Coloured by the same threshold as the percentage."""
+    def cell(f, ident, r, tooltip, key):
+        used, total = getattr(r, used_attr), getattr(r, total_attr)
+        if not tooltip or used is None or not total:
+            return None
+        if total >= _VRAM_GIB_FROM_MIB:
+            used, total, unit = round(used / 1024), round(total / 1024), "G"
+        else:
+            unit = "M"
+        pct = getattr(r, pct_attr)
+        used_cls = css_class_from_thresholds(pct, thr_fn(f._cfg)) if pct is not None else None
+        space = f._fmt_disk_space(used, total, used_cls, used_w=len(f"{total}{unit}"), unit=unit)
+        return _aux_cell(space, ident=ident, pad_left=1)
+    return cell
+
+
 FAN_OFF = "off"  # fan stopped (0 rpm / 0%): more readable than a bare "0"
 
 
